@@ -1,10 +1,11 @@
-name: Refresh QRZ banner
+name: Refresh QRZ banners
 on:
   push:
     branches: [main]
   workflow_dispatch:
   schedule:
     - cron: '17 * * * *'
+    - cron: '7,27,37,47,57 * * * *'
 permissions:
   contents: read
   pages: write
@@ -24,7 +25,17 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.3.0
-      - run: python render.py
+      - name: Keep the hourly propagation image available
+        run: |
+          mkdir -p public
+          curl -fsSL --remove-on-error --max-time 20 https://bwforsten-collab.github.io/pd2ws-qrz-propagatie/propagatie.png -o public/propagatie.png || true
+      - name: Refresh propagation at its original hourly interval
+        if: github.event_name != 'schedule' || github.event.schedule == '17 * * * *'
+        run: python render.py || test -s public/propagatie.png
+      - name: Render latest reception report
+        run: |
+          test -s public/propagatie.png
+          python render_spot.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
