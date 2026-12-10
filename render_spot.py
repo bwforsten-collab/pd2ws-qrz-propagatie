@@ -1,5 +1,8 @@
 """Generate the latest PD2WS spot banner for QRZ."""
 import json
+import os
+import re
+from io import BytesIO
 import subprocess
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -45,6 +48,32 @@ def latest_spot():
     return max(spots, key=lambda spot: spot["timestamp"], default=None)
 
 
+def hamalert_spot(url):
+    with Image.open(BytesIO(fetch(url))) as widget:
+        if widget.size != (400, 150):
+            raise ValueError("Unexpected HamAlert widget dimensions")
+        crop = widget.crop((50, 0, 400, 150)).resize((1050, 450), Image.Resampling.LANCZOS)
+        png = BytesIO()
+        crop.save(png, format="PNG")
+    output = subprocess.check_output(
+        ["tesseract", "stdin", "stdout", "--psm", "6"], input=png.getvalue()
+    ).decode()
+    reading = re.search(r"([0-9]+[.,][0-9]+)\s*MHz\s*\(([A-Z0-9+/-]+)\)", output, re.I)
+    timestamp = re.search(r"last spotted on\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})Z", output, re.I)
+    reporter = re.search(r"\bby\s+([A-Z0-9/-]+)\s+via\b", output, re.I)
+    if not (reading and timestamp and reporter):
+        if re.search(r"\b(?:no spots?|not spotted|never spotted)\b", output, re.I):
+            return None
+        raise ValueError("The HamAlert widget could not be read reliably")
+    time = datetime.fromisoformat(f"{timestamp[1]}T{timestamp[2]}+00:00")
+    return {
+        "timestamp": int(time.timestamp()),
+        "frequency": int(Decimal(reading[1].replace(",", ".")) * 1_000_000),
+        "mode": reading[2].upper(),
+        "receiver": reporter[1].upper(),
+    }
+
+
 def previous_spot():
     try:
         return json.loads(fetch(f"{PAGES}/laatste-spot.json"))
@@ -52,7 +81,7 @@ def previous_spot():
         return None
 
 
-def render_spot(spot, now, available):
+def render_spot(spot, now, available, source="PSK Reporter"):
     image = Image.new("RGB", (1108, 156), "#0e1924")
     draw = ImageDraw.Draw(image)
     for inset, color in enumerate(("#697582", "#b4c0ca", "#fff", "#e0e8ef",
@@ -82,23 +111,25 @@ def render_spot(spot, now, available):
     stamp = (datetime.fromtimestamp(spot["timestamp"], timezone.utc).strftime("%d %b %Y · %H:%M:%S UTC")
              if spot else "No recorded spot")
     draw.text((1076, 62), stamp, font=font(14, "DejaVuSansMono"), fill=MUTED, anchor="rm")
-    draw.text((1076, 93), "Source: PSK Reporter", font=font(16), fill=MINT, anchor="rm")
+    draw.text((1076, 93), f"Source: {source}", font=font(16), fill=MINT, anchor="rm")
     return image
 
 
 def main():
     cached = previous_spot()
+    widget_url = os.environ.get("HAMALERT_WIDGET_URL")
+    source = "HamAlert" if widget_url else "PSK Reporter"
     try:
-        fresh = latest_spot()
+        fresh = hamalert_spot(widget_url) if widget_url else latest_spot()
         available = True
-    except (subprocess.CalledProcessError, ElementTree.ParseError, ValueError) as error:
-        print(f"PSK Reporter unavailable: {error}")
+    except (OSError, subprocess.CalledProcessError, ElementTree.ParseError, ValueError):
+        print(f"{source} unavailable or unreadable")
         fresh = None
         available = False
     spot = max((item for item in (cached, fresh) if item), key=lambda item: item["timestamp"], default=None)
     OUTPUT.mkdir(exist_ok=True)
     (OUTPUT / "laatste-spot.json").write_text(json.dumps(spot) + "\n")
-    render_spot(spot, datetime.now(timezone.utc).timestamp(), available).save(
+    render_spot(spot, datetime.now(timezone.utc).timestamp(), available, source).save(
         OUTPUT / "laatste-spot.png", optimize=True
     )
 

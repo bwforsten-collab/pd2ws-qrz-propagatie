@@ -33,7 +33,13 @@ jobs:
         if: github.event_name != 'schedule' || github.event.schedule == '17 * * * *'
         run: python render.py || test -s public/propagatie.png
       - name: Render latest reception report
+        env:
+          HAMALERT_WIDGET_URL: ${{ secrets.HAMALERT_WIDGET_URL }}
         run: |
+          if [ -n "$HAMALERT_WIDGET_URL" ] && ! command -v tesseract >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y tesseract-ocr
+          fi
           test -s public/propagatie.png
           python render_spot.py
       - uses: actions/upload-pages-artifact@v3
