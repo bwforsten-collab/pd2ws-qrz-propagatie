@@ -43,6 +43,7 @@ jobs:
           fi
           test -s public/propagatie.png
           python render_spot.py
+      - run: cp assets/propagatie-live.html public/propagatie-live.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PD2WS · HF-propagatie en ruimteweer</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden}img{display:block;width:100%;height:100%;object-fit:contain;object-position:top center}</style>
+</head>
+<body>
+<img id="banner" src="propagatie.png" width="1108" height="297" alt="Actuele HF-bandcondities en ruimteweer van HamQSL">
+<script>
+const banner = document.querySelector('#banner');
+const interval = 5 * 60 * 1000;
+let loadedVersion;
+function refresh() {
+  const version = Math.floor(Date.now() / interval);
+  if (version === loadedVersion) return;
+  const url = new URL('propagatie.png', location.href);
+  url.searchParams.set('refresh', version);
+  const next = new Image();
+  next.onload = () => {
+    if (loadedVersion !== undefined && loadedVersion >= version) return;
+    banner.src = next.src;
+    loadedVersion = version;
+  };
+  next.src = url.href;
+}
+refresh();
+setInterval(refresh, interval);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh();
+});
+</script>
+</body>
+</html>
