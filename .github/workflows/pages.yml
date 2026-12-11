@@ -43,7 +43,14 @@ jobs:
           fi
           test -s public/propagatie.png
           python render_spot.py
-      - run: cp assets/propagatie-live.html public/propagatie-live.html
+      - name: Publish the self-refreshing banner frames
+        run: |
+          cp assets/propagatie-live.html public/propagatie-live.html
+          sed -e 's/propagatie[.]png/laatste-spot.png/g' \
+              -e 's/height="297"/height="156"/g' \
+              -e 's/HF-propagatie en ruimteweer/Laatste spot/g' \
+              -e 's/Actuele HF-bandcondities en ruimteweer van HamQSL/Laatste ontvangstmelding van PD2WS via HamAlert/g' \
+              assets/propagatie-live.html > public/laatste-spot-live.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
